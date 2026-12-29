@@ -1,0 +1,149 @@
+//it's a sawmill :sob:
+class Sawmill extends Machine {
+    constructor(x, y, id) {
+        super(x, y, id, 2);
+
+        this.inventory = new Inventory(9);
+
+        this.uiProgressBar = null;
+
+        this.progress = 0;
+        this.spawning = false;
+        
+        this.animPhase = 0;
+        this.animPhaseSpeed = 1;
+    }
+    
+    static thingName = "Sawmill";
+
+    canEnter(item) {
+        let typeThing = Item.types[item.type];
+        if(!typeThing.isPlankable) return false;//don't allow
+
+        if(!this.inventory.canAddItem(item.type, item.amount)) return false;//the inventory is full if false
+
+        return true;
+    }
+
+    onEnter(item) {
+        if(!this.canEnter(item)) {
+            console.log("heyyyyyyyy");
+            return false;
+        }
+        this.inventory.addItem(item.type, item.amount);
+    }
+
+    update() {
+        /*
+        this.currTime --;
+        if(this.currTime < 0) {
+            this.currTime += this.timer;
+            if(!this.spawn(grid.getConveyorDir(this.pos.x, this.pos.y))) {
+                this.currTime = 0;
+            }
+        }
+        */
+        if(this.spawning) {
+            this.progress ++;
+            if(this.progress === this.timer) {
+                this.spawning = false;
+                this.progress = 0;
+                this.spawn(grid.getConveyorDir(this.pos.x, this.pos.y));
+            }
+        }
+        if(!this.spawning && this.canSpawn()) {
+            this.spawning = true;
+        }
+    }
+    
+    display() {
+        //just the bar :)
+        if(this.isUi) {
+            this.uiProgressBar.value = (this.progress + this.spawning * (1 - timers.currTimer / timers.moveDelay)) / this.timer;//smoothen this eventually
+        }
+        
+        this.animPhase += this.animPhaseSpeed;
+        this.animPhaseSpeed += ((this.canSpawn()? 2: 1) - this.animPhaseSpeed) / 10;
+    }
+
+    canSpawn() {
+        let invItems = this.inventory.items;
+        for(let i = 0; i < invItems.length; i ++) {
+            if(invItems[i].amt <= 0) continue;//skip
+            let typeThing = Item.types[invItems[i].type];
+            if(typeThing.isPlankable) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    spawn(dirId) {
+        let invItems = this.inventory.items;
+        for(let i = 0; i < invItems.length; i ++) {
+            if(invItems[i].amt <= 0) continue;//skip
+            let typeThing = Item.types[invItems[i].type];
+            if(typeThing.isPlankable) {
+                let bob = new Item(this.pos.x, this.pos.y, typeThing.plankOutput);
+                bob.lastDir = new Vect(dirs[dirId].x, dirs[dirId].y);
+                bob.amount = typeThing.plankAmt;
+                items.push(bob);
+                invItems[i].amt --;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    die() {
+        this.dead = true;
+        let invItems = this.inventory.items;
+        for(let i = 0; i < invItems.length; i ++) {
+            if(invItems[i].amt) {
+                let bob = new Item(this.pos.x, this.pos.y, invItems[i].type);
+                bob.amount = invItems[i].amt;
+                items.push(bob);
+            }
+        }
+    }
+
+    ui() {
+        this.uiThing = new Popup(Vect.cMult({x: this.pos.x - 2, y: this.pos.y + 1.5}, grid.tileSize), Vect.cMult({x: 5, y: 5}, grid.tileSize));
+        for(let x = 0; x < 3; x ++) {
+            for(let y = 0; y < 3; y ++) {
+                let thing = new ItemPopup(Vect.cMult({x: 0.8 + x * 1.2, y: 0.8 + y * 1.2}, grid.tileSize), grid.tileSize, this.inventory.items[x + y * 3]);
+
+                this.uiThing.addChild(thing);
+                /*
+                thing.funkyId = x + y * 3;
+                thing.funkyMachine = this;
+                thing.onValueChange = function() {
+                    this.funkyMachine.inventory.items[this.funkyId] = this.item;
+                };
+                */
+            }
+        }
+        let bar = new ProgressBar({x: grid.tileSize.x/4, y: grid.tileSize.y/4}, {x: 4.5*grid.tileSize.x, y: 1}, false, false, "rgb(192, 189, 33)", "rgb(170, 170, 170)");
+        this.uiThing.addChild(bar);
+        this.uiProgressBar = bar;
+
+        popups.push(this.uiThing);
+    }
+
+    displayThing(pos, size) {
+        ctx.save();
+        goofySquish(pos.x, pos.y, size.x, size.y, this.pos.x*11+this.pos.y*7, {
+            phase: this.animPhase,
+            rotMult: lerp(1, 0.6, this.animPhaseSpeed-1),
+            scaleMult: lerp(1, 1.5, this.animPhaseSpeed-1),
+            speedMult: 1
+        });
+        let px = 64*(Math.floor(Date.now()/250)%2);
+        ctx.drawImage(assets.sawmill, px, 0, 64, 64, 0, 0, size.x, size.y);
+        ctx.restore();
+    }
+
+    static displayIcon(pos, size) {
+        ctx.drawImage(assets.sawmill, 0, 0, 64, 64, pos.x, pos.y, size.x, size.y);
+    }
+}

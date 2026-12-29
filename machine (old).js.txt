@@ -1,0 +1,1095 @@
+class Machine {
+    constructor(x, y, id, timer) {
+        this.pos = new Vect(x, y);
+        this.timer = timer;
+        this.currTime = 1;
+        this.id = id;
+        this.isUi = false;
+        this.uiThing = false;
+
+        this.dead = false;
+    }
+
+    static thingName = "undefined lol";
+
+    canEnter(item) {
+        return false;
+    }
+    
+    onEnter(item) {
+        return false;//don't let it enter
+    }
+
+    onClick() {
+        this.isUi = !this.isUi;
+        if(this.isUi) {
+            this.ui();
+        }
+        else {
+            this.deleteUi();
+        }
+    }
+
+    update() {//runs using the item moving timer
+        this.currTime --;
+        if(this.currTime < 0) {
+            this.currTime += this.timer;
+            this.spawn(grid.getConveyorDir(this.pos.x, this.pos.y));
+        }
+    }
+
+    spawn(dirId) {
+        let bob = new Item(this.pos.x, this.pos.y, "default");
+        bob.lastDir = new Vect(dirs[dirId].x, dirs[dirId].y);
+        items.push(bob);
+    }
+
+    die() {
+        if(this.isUi) {
+            this.deleteUi();
+        }
+        this.dead = true;
+    }
+
+    ui() {
+        //nothing
+        this.uiThing = new Popup(Vect.cMult({x: this.pos.x + 1.5, y: this.pos.y - 0.5}, grid.tileSize), Vect.cMult({x: 2, y: 2}, grid.tileSize));
+        popups.push(this.uiThing);
+    }
+
+    deleteUi() {
+        this.uiThing.dead = true;
+        this.uiThing = false;
+    }
+
+    displayThing(pos, size, isIcon) {
+        ctx.save();
+        if(isIcon!==true) goofySquish(pos.x, pos.y, size.x, size.y, this.pos.x*11+this.pos.y*7)
+        else {
+            ctx.translate(pos.x, pos.y);
+        }
+        let px = isIcon===true?0: 64*(Math.floor(Date.now()/250)%4);
+        ctx.drawImage(assets.tree, px, 0, 64, 64, 0, 0, size.x, size.y);
+        //ctx.drawImage(assets.tree, pos.x, pos.y, size.x, size.y);
+        ctx.restore();
+    }
+
+    static displayIcon(pos, size) {
+        this.prototype.displayThing(pos, size, true);
+    }
+}
+/*
+class Spawner extends Machine {
+    constructor(x, y, id, spawnTime, spawnDelay, spawnAmt, spawnType) {
+        super(x, y, id, spawnDelay);
+        this.spawnAmount = spawnAmt;
+        this.spawnTime = spawnTime;
+        this.spawnType = spawnType;
+        this.gooberTimer = 0;
+        this.state = "waiting";
+    }
+
+    update() {
+        switch(this.state) {
+            case "waiting":
+                this.currTime --;
+                if(this.currTime <= 0) {
+                    this.state = "delivering"
+                    this.gooberTimer = this.spawnTime;
+                    //this.currTime += this.timer;
+                }
+                break;
+            case "delivering":
+                this.gooberTimer --;
+                this.spawn(grid.getConveyorDir(this.pos.x, this.pos.y));
+                if(this.gooberTimer <= 0) {
+                    this.state = "waiting";
+                    this.currTime = this.timer;
+                }
+                break;
+        }
+    }
+
+    spawn(dirId) {
+        let bob = new Item(this.pos.x, this.pos.y, this.spawnType);
+        bob.amount = this.spawnAmount;
+        bob.lastDir = new Vect(dirs[dirId].x, dirs[dirId].y);
+        items.push(bob);
+    }
+
+    ui(pos) {
+        this.uiThing = new Popup(Vect.cMult({x: this.pos.x - 2.5, y: this.pos.y - 0.5}, grid.tileSize), Vect.cMult({x: 2, y: 2}, grid.tileSize));
+        popups.push(this.uiThing);
+    }
+}
+
+class TreeSpawner extends Spawner {
+    constructor(x, y, id) {
+        super(x, y, id, 5, 10, 1, "log");
+    }
+}
+class CoalSpawner extends Spawner {
+    constructor(x, y, id) {
+        super(x, y, id, 5, 5, 2, "coal");
+    }
+}
+*/
+
+class TreeSpawner extends Machine {
+    constructor(x, y, id) {
+        super(x, y, id, 15);
+    }
+    
+    static thingName = "Tree spawner";
+
+    spawn(dirId) {
+        let bob = new Item(this.pos.x, this.pos.y, "crate");
+        bob.lastDir = new Vect(dirs[dirId].x, dirs[dirId].y);
+        bob.crateItem = {type: "log", amt: 5, releaseSpeed: 1};
+        items.push(bob);
+    }
+}
+class CoalSpawner extends Machine {
+    constructor(x, y, id) {
+        super(x, y, id, 20);
+    }
+    
+    static thingName = "Coal spawner";
+
+    spawn(dirId) {
+        let bob = new Item(this.pos.x, this.pos.y, "crate");
+        bob.lastDir = new Vect(dirs[dirId].x, dirs[dirId].y);
+        bob.crateItem = {type: "coal", amt: 10, releaseSpeed: 2};
+        items.push(bob);
+    }
+    
+    displayThing(pos, size) {
+        ctx.drawImage(assets.coalMine, pos.x, pos.y, size.x, size.y);
+    }
+}
+
+class Unboxer extends Machine {
+    constructor(x, y, id) {
+        super(x, y, id, 0);
+        this.spawnThing = {};
+        this.dispThing = false;
+
+        this.animPhase = 0;
+        this.animPhaseSpeed = 1;
+    }
+    
+    static thingName = "Unboxer";
+
+    canEnter(item) {
+        return item.type === "crate";
+    }
+
+    onEnter(item) {
+        if(!this.canEnter(item)) return;
+        this.spawnThing = item.crateItem;//it's getting deleted anyway, no need to shallow copy
+    }
+
+    display() {
+        this.animPhase += this.animPhaseSpeed;
+        this.animPhaseSpeed += ((this.dispThing? 2: 1) - this.animPhaseSpeed) / 10;
+    }
+
+    update() {
+        this.dispThing = this.spawnThing.amt > 0;
+        if(this.spawnThing.amt > 0) {
+            let spawnAmt = Math.min(this.spawnThing.amt, this.spawnThing.releaseSpeed);
+            this.spawnThing.amt -= spawnAmt;
+
+            let bob = new Item(this.pos.x, this.pos.y, this.spawnThing.type);
+            let dirId = grid.getConveyorDir(this.pos.x, this.pos.y);
+            bob.lastDir = new Vect(dirs[dirId].x, dirs[dirId].y);
+            bob.amount = spawnAmt;
+            items.push(bob);
+        }
+    }
+
+    displayThing(pos, size) {
+        ctx.save();
+        goofySquish(pos.x, pos.y, size.x, size.y, this.pos.x*11+this.pos.y*7, {
+            phase: this.animPhase,
+            rotMult: lerp(1, 0.6, this.animPhaseSpeed-1),
+            scaleMult: lerp(1, 1.5, this.animPhaseSpeed-1),
+            speedMult: 1
+        });
+        let px = 64*(Math.floor(Date.now()/250)%2);
+        let py = (1-this.dispThing)*64;
+        ctx.drawImage(assets.unboxer, px, py, 64, 64, 0, 0, size.x, size.y);
+        //ctx.drawImage(assets.tree, pos.x, pos.y, size.x, size.y);
+        ctx.restore();
+    }
+
+    static displayIcon(pos, size) {
+        ctx.drawImage(assets.unboxer, 0, 0, 64, 64, pos.x, pos.y, size.x, size.y);
+    }
+}
+
+class Sawmill extends Machine {
+    constructor(x, y, id) {
+        super(x, y, id, 2);
+
+        this.inventory = new Inventory(9);
+
+        this.uiProgressBar = null;
+
+        this.progress = 0;
+        this.spawning = false;
+        
+        this.animPhase = 0;
+        this.animPhaseSpeed = 1;
+    }
+    
+    static thingName = "Sawmill";
+
+    canEnter(item) {
+        let typeThing = Item.types[item.type];
+        if(!typeThing.isPlankable) return false;//don't allow
+
+        if(!this.inventory.canAddItem(item.type, item.amount)) return false;//the inventory is full if false
+
+        return true;
+    }
+
+    onEnter(item) {
+        if(!this.canEnter(item)) {
+            console.log("heyyyyyyyy");
+            return false;
+        }
+        this.inventory.addItem(item.type, item.amount);
+    }
+
+    update() {
+        /*
+        this.currTime --;
+        if(this.currTime < 0) {
+            this.currTime += this.timer;
+            if(!this.spawn(grid.getConveyorDir(this.pos.x, this.pos.y))) {
+                this.currTime = 0;
+            }
+        }
+        */
+        if(this.spawning) {
+            this.progress ++;
+            if(this.progress === this.timer) {
+                this.spawning = false;
+                this.progress = 0;
+                this.spawn(grid.getConveyorDir(this.pos.x, this.pos.y));
+            }
+        }
+        if(!this.spawning && this.canSpawn()) {
+            this.spawning = true;
+        }
+    }
+    
+    display() {
+        //just the bar :)
+        if(this.isUi) {
+            this.uiProgressBar.value = (this.progress + this.spawning * (1 - timers.currTimer / timers.moveDelay)) / this.timer;//smoothen this eventually
+        }
+        
+        this.animPhase += this.animPhaseSpeed;
+        this.animPhaseSpeed += ((this.canSpawn()? 2: 1) - this.animPhaseSpeed) / 10;
+    }
+
+    canSpawn() {
+        let invItems = this.inventory.items;
+        for(let i = 0; i < invItems.length; i ++) {
+            if(invItems[i].amt <= 0) continue;//skip
+            let typeThing = Item.types[invItems[i].type];
+            if(typeThing.isPlankable) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    spawn(dirId) {
+        let invItems = this.inventory.items;
+        for(let i = 0; i < invItems.length; i ++) {
+            if(invItems[i].amt <= 0) continue;//skip
+            let typeThing = Item.types[invItems[i].type];
+            if(typeThing.isPlankable) {
+                let bob = new Item(this.pos.x, this.pos.y, typeThing.plankOutput);
+                bob.lastDir = new Vect(dirs[dirId].x, dirs[dirId].y);
+                bob.amount = typeThing.plankAmt;
+                items.push(bob);
+                invItems[i].amt --;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    die() {
+        this.dead = true;
+        let invItems = this.inventory.items;
+        for(let i = 0; i < invItems.length; i ++) {
+            if(invItems[i].amt) {
+                let bob = new Item(this.pos.x, this.pos.y, invItems[i].type);
+                bob.amount = invItems[i].amt;
+                items.push(bob);
+            }
+        }
+    }
+
+    ui() {
+        this.uiThing = new Popup(Vect.cMult({x: this.pos.x - 2, y: this.pos.y + 1.5}, grid.tileSize), Vect.cMult({x: 5, y: 5}, grid.tileSize));
+        for(let x = 0; x < 3; x ++) {
+            for(let y = 0; y < 3; y ++) {
+                let thing = new ItemPopup(Vect.cMult({x: 0.8 + x * 1.2, y: 0.8 + y * 1.2}, grid.tileSize), grid.tileSize, this.inventory.items[x + y * 3]);
+
+                this.uiThing.addChild(thing);
+                /*
+                thing.funkyId = x + y * 3;
+                thing.funkyMachine = this;
+                thing.onValueChange = function() {
+                    this.funkyMachine.inventory.items[this.funkyId] = this.item;
+                };
+                */
+            }
+        }
+        let bar = new ProgressBar({x: grid.tileSize.x/4, y: grid.tileSize.y/4}, {x: 4.5*grid.tileSize.x, y: 1}, false, false, "rgb(192, 189, 33)", "rgb(170, 170, 170)");
+        this.uiThing.addChild(bar);
+        this.uiProgressBar = bar;
+
+        popups.push(this.uiThing);
+    }
+
+    displayThing(pos, size) {
+        ctx.save();
+        goofySquish(pos.x, pos.y, size.x, size.y, this.pos.x*11+this.pos.y*7, {
+            phase: this.animPhase,
+            rotMult: lerp(1, 0.6, this.animPhaseSpeed-1),
+            scaleMult: lerp(1, 1.5, this.animPhaseSpeed-1),
+            speedMult: 1
+        });
+        let px = 64*(Math.floor(Date.now()/250)%2);
+        ctx.drawImage(assets.sawmill, px, 0, 64, 64, 0, 0, size.x, size.y);
+        ctx.restore();
+    }
+
+    static displayIcon(pos, size) {
+        ctx.drawImage(assets.sawmill, 0, 0, 64, 64, pos.x, pos.y, size.x, size.y);
+    }
+}
+
+class Furnace extends Machine {
+    constructor(x, y, id) {
+        super(x, y, id, 5);
+
+        this.fuel = {type: false, amt: 0};
+        this.inventory = {type: false, amt: 0};
+        this.fuelUseCount = 0;
+
+        this.progress = 0;
+
+        this.animPhase = 0;
+        this.animPhaseSpeed = 1;
+        
+        this.uiStuff = {
+            progressBar: null,
+            fuelDisp: null,
+            invDisp: null,
+            fuelThing: null,
+            invThing: null
+        };
+    }
+    
+    static thingName = "Furnack";
+
+    canEnter(item) {
+        let typeThing = Item.types[item.type];
+        return (typeThing.isFuel && this.fuel.type===item.type) || (typeThing.isSmeltable && this.inventory.type===item.type);
+    }
+
+    onEnter(item) {
+        if(!this.canEnter(item)) return false;
+        let typeThing = Item.types[item.type];
+
+        if(typeThing.isFuel && (this.fuel.type === item.type)) {
+            if(typeThing.isSmeltable && this.inventory.type === item.type && this.fuel.amt > this.inventory.amt) {
+                //it's both (like smelting coal with coal)
+                this.inventory.amt += item.amount;
+            }
+            else {
+                this.fuel.amt += item.amount;
+            }
+        }
+        else if(typeThing.isSmeltable && this.inventory.type === item.type) {
+            this.inventory.amt += item.amount;
+        }
+    }
+
+    update() {
+        if(this.spawning) {
+            this.progress ++;
+            if(!this.canSpawn()) {
+                this.progress = 0;
+                this.spawning = false;
+            }
+            else if(this.progress === this.timer) {
+                this.spawning = false;
+                this.progress = 0;
+                this.spawn(grid.getConveyorDir(this.pos.x, this.pos.y));
+            }
+        }
+        if(!this.spawning && this.canSpawn()) {
+            this.spawning = true;
+        }
+    }
+
+    display() {
+        //just the bar :)
+        if(this.isUi) {
+            this.uiStuff.progressBar.value = (this.progress + this.spawning * (1 - timers.currTimer / timers.moveDelay)) / this.timer;//smoothen this eventually
+        }
+
+        this.animPhase += this.animPhaseSpeed;
+        this.animPhaseSpeed += ((this.canSpawn()? 2: 1) - this.animPhaseSpeed) / 10;
+    }
+
+    canSpawn() {
+        return this.inventory.amt>0 && this.fuel.amt>0;
+    }
+
+    spawn(dirId) {
+        /*
+        for(let i in this.inventory) {
+            let typeThing = Item.types[i];
+            if(typeThing.isPlankable && this.inventory[i] > 0) {
+                let bob = new Item(this.pos.x, this.pos.y, typeThing.plankOutput);
+                bob.lastDir = new Vect(dirs[dirId].x, dirs[dirId].y);
+                bob.amount = typeThing.plankAmt;
+                items.push(bob);
+                this.inventory[i] --;
+                return true;
+            }
+        }
+        */
+        if(this.inventory.amt && this.fuel.amt) {
+            //make a dude
+            let typeThing = Item.types[this.inventory.type];
+            let bob = new Item(this.pos.x, this.pos.y, typeThing.smeltOutput);
+            bob.lastDir = Vect.get(dirs[dirId]);
+            bob.amount = typeThing.smeltAmt;
+            items.push(bob);
+
+            //subtract from inv / fuel
+            this.inventory.amt --;
+            this.fuelUseCount ++;
+            if(this.fuelUseCount === Item.types[this.fuel.type].fuelAmt) {
+                this.fuel.amt --;
+                this.fuelUseCount = 0;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    changeFuelType(newType) {
+        if(this.fuel.type === newType) return;//no change
+        if(this.fuel.amt) {
+            //EJECT
+            let dirId = grid.getConveyorDir(this.pos.x, this.pos.y);
+            let bob = new Item(this.pos.x, this.pos.y, this.fuel.type);
+            bob.lastDir = Vect.get(dirs[dirId]);
+            bob.amount = this.fuel.amt;
+            items.push(bob);
+            this.fuel.amt = 0;
+        }
+        this.fuel.type = newType;
+    }
+
+    changeInvType(newType) {
+        if(this.inventory.type === newType) return;//no change
+        if(this.inventory.amt) {
+            //EJECT
+            let dirId = grid.getConveyorDir(this.pos.x, this.pos.y);
+            let bob = new Item(this.pos.x, this.pos.y, this.inventory.type);
+            bob.lastDir = Vect.get(dirs[dirId]);
+            bob.amount = this.inventory.amt;
+            items.push(bob);
+            this.inventory.amt = 0;
+        }
+        this.inventory.type = newType;
+    }
+
+    die() {
+        //wow i already coded it for me yay
+        this.changeFuelType(false);
+        this.changeInvType(false);
+        this.dead = true;
+    }
+
+    ui() {
+        this.uiThing = new Popup(Vect.cMult({x: this.pos.x - 2, y: this.pos.y + 1.5}, grid.tileSize), Vect.cMult({x: 5, y: 5}, grid.tileSize));
+        
+        let fuelThing = new staticTypeItemPopup(Vect.cMult({x: 3.2, y: 2.8}, grid.tileSize), grid.tileSize,  this.fuel);
+        let invThing  = new staticTypeItemPopup(Vect.cMult({x: 3.2, y: 0.8}, grid.tileSize), grid.tileSize,  this.inventory);
+
+        let fuelDisp = new ItemDisplay(Vect.cMult({x: 0.8, y: 2.8}, grid.tileSize), grid.tileSize, this.fuel.type);
+        let invDisp  = new ItemDisplay(Vect.cMult({x: 0.8, y: 0.8}, grid.tileSize), grid.tileSize, this.inventory.type);
+
+        fuelDisp.machineThing = this;
+        invDisp.machineThing = this;
+
+        fuelDisp.onValueChange = function() {
+            this.machineThing.changeFuelType(this.itemType);
+        }
+        invDisp.onValueChange = function() {
+            this.machineThing.changeInvType(this.itemType);
+        }
+
+        let bar = new ProgressBar({x: grid.tileSize.x/4, y: grid.tileSize.y/4}, {x: 4.5*grid.tileSize.x, y: 1}, false, false, "rgb(192, 189, 33)", "rgb(170, 170, 170)");
+        
+        this.uiThing.addChild(fuelThing);
+        this.uiThing.addChild(invThing);
+        this.uiThing.addChild(fuelDisp);
+        this.uiThing.addChild(invDisp);
+
+        this.uiThing.addChild(bar);
+        this.uiStuff.progressBar = bar;
+
+        popups.push(this.uiThing);
+    }
+    
+    displayThing(pos, size) {
+        ctx.save();
+        goofySquish(pos.x, pos.y, size.x, size.y, this.pos.x*11+this.pos.y*7, {
+            phase: this.animPhase,
+            rotMult: lerp(1, 0.6, this.animPhaseSpeed-1),
+            scaleMult: lerp(1, 1.5, this.animPhaseSpeed-1),
+            speedMult: 1
+        });
+        let px = 64*(Math.floor(Date.now()/250)%4);
+        let py = this.canSpawn()*64;
+        ctx.drawImage(assets.furnace, px, py, 64, 64, 0, 0, size.x, size.y);
+        //ctx.drawImage(assets.tree, pos.x, pos.y, size.x, size.y);
+        ctx.restore();
+
+        if(!this.fuel.type || !this.inventory.type) {
+            ctx.drawImage(assets.sadFace, pos.x + size.x, pos.y - size.y, size.x, size.y);
+        }
+    }
+
+    static displayIcon(pos, size) {
+        ctx.drawImage(assets.furnace, 0, 64, 64, 64, pos.x, pos.y, size.x, size.y);
+    }
+}
+
+class Splitter extends Machine {
+    constructor(x, y, id) {
+        super(x, y, id, 0);
+
+        this.splitThings = Array(dirs.length).fill(0);
+        this.currSplitThing = 0;//the id in splitThings
+        this.currSplitCount = 0;//the amount in the curr splitThing so far
+
+        this.uiStuff = {};
+    }
+    
+    static thingName = "Item splitter";
+    static connectConveyors = true;
+
+    canEnter(item) {
+        //only let enter if has splitty things
+        let hasStuff = false;
+        for(let i = 0; i < this.splitThings.length; i ++) {
+            if(this.splitThings[i]) {
+                hasStuff = true;
+                break;
+            }
+        }
+        return hasStuff;
+    }
+
+    onEnter(item) {
+        if(!this.canEnter(item)) return false;
+        let dirAmts = Array(dirs.length).fill(0);
+        for(let i = 0; i < item.amount; i ++) {
+            while(this.splitThings[this.currSplitThing] === 0) {
+                this.currSplitThing = (this.currSplitThing + 1) % this.splitThings.length;
+                this.currSplitCount = 0;
+            }
+
+            dirAmts[this.currSplitThing] ++;
+            //item.lastDir.set(dirs[this.splitThings[this.currSplitThing]]);
+
+            this.currSplitCount ++;
+            
+            if(this.currSplitCount >= this.splitThings[this.currSplitThing]) {
+                this.currSplitThing = (this.currSplitThing + 1) % this.splitThings.length;
+                this.currSplitCount = 0;
+            }
+        }
+
+        console.log(dirAmts);
+
+        for(let i = 0; i < dirAmts.length; i ++) {
+            if(dirAmts[i]) {
+                //spawn an item
+                let bob = new Item(this.pos.x, this.pos.y, item.type);
+                bob.lastDir.set(dirs[i]);
+                bob.amount = dirAmts[i];
+                console.log(bob);
+                items.push(bob);
+            }
+        }
+    }
+
+    update() {
+        //nothing
+    }
+
+    ui() {
+        console.log(this.splitThings);
+
+        this.uiThing = new Popup(Vect.cMult({x: this.pos.x - 1.75, y: this.pos.y + 1.5}, grid.tileSize), Vect.cMult({x: 4.5, y: 4.5}, grid.tileSize));
+        
+        this.uiStuff.rightThing =   new NumberPopup({x: grid.tileSize.x*3,   y: grid.tileSize.y*1.75}, grid.tileSize, this.splitThings[1]);
+        this.uiStuff.bottomThing =  new NumberPopup({x: grid.tileSize.x*1.75,y: grid.tileSize.y*3   }, grid.tileSize, this.splitThings[2]);
+        this.uiStuff.leftThing =    new NumberPopup({x: grid.tileSize.x*0.5, y: grid.tileSize.y*1.75}, grid.tileSize, this.splitThings[3]);
+        this.uiStuff.topThing =     new NumberPopup({x: grid.tileSize.x*1.75,y: grid.tileSize.y*0.5 }, grid.tileSize, this.splitThings[4]);
+
+        let idx = 1;
+        for(let i in this.uiStuff) {
+            this.uiStuff[i].machineThing = this;
+            this.uiStuff[i].dirId = idx;
+            this.uiStuff[i].onValueChange = function() {
+                this.machineThing.splitThings[this.dirId] = this.num;
+            };
+            idx ++;
+        }
+
+        this.uiThing.addChild(this.uiStuff.rightThing);
+        this.uiThing.addChild(this.uiStuff.bottomThing);
+        this.uiThing.addChild(this.uiStuff.leftThing);
+        this.uiThing.addChild(this.uiStuff.topThing);
+
+        popups.push(this.uiThing);
+    }
+
+    displayThing(pos, size, isIcon) {
+        ctx.save();
+        if(isIcon!==true) goofySquish(pos.x, pos.y, size.x, size.y, this.pos.x*11+this.pos.y*7)
+        else {
+            ctx.translate(pos.x, pos.y);
+        }
+        let px = isIcon===true?0: 64*(Math.floor(Date.now()/250)%2);
+        ctx.drawImage(assets.splitter, px, 0, 64, 64, 0, 0, size.x, size.y);
+        //ctx.drawImage(assets.tree, pos.x, pos.y, size.x, size.y);
+        ctx.restore();
+    }
+}
+
+class Sorter extends Machine {
+    constructor(x, y, id) {
+        super(x, y, id, 0);
+
+        this.sortThings = Array(dirs.length).fill(0).map(() => {return {};});
+        this.invSlot = {type: null, amt: 0};
+
+        this.uiStuff = {};
+        
+        this.animState = "idle";
+    }
+    
+    static thingName = "Item sorter";
+    static connectConveyors = true;
+
+    canEnter(item) {
+        //can enter if the inv slot is empty
+        return this.invSlot.amt === 0 || this.invSlot.type===item.type;
+    }
+
+    hasSortThings() {
+        for(let i = 0; i < this.sortThings.length; i ++) {
+            if(Object.keys(this.sortThings[i]).length) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    isInSortThings(item) {
+        //only let enter if is in sortthing
+        for(let i = 0; i < this.sortThings.length; i ++) {
+            if(this.sortThings[i][item.type]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    onEnter(item) {
+        if(!this.canEnter(item)) return false;//:(
+        
+        this.animState = "working";
+
+        for(let i = 0; i < this.sortThings.length; i ++) {
+            if(this.sortThings[i][item.type]) {
+                //send it in the right direction :D
+                item.lastDir.set(dirs[i]);
+
+                return true;//tell the item to not murder itselrf
+            }
+        }
+
+        //wasn't in sortThings
+        //put in slot of doom
+        if(this.invSlot.type === item.type) {
+            this.invSlot.amt += item.amount;
+            return;
+        }
+        this.invSlot.type = item.type;
+        this.invSlot.amt  = item.amount;
+
+    }
+
+    update() {
+        this.animState = "idle";//res(e)t
+        //nothing
+        if(this.invSlot.amt && this.isInSortThings(this.invSlot)) {
+            //be happy and delete the slot from existance
+            let bob = new Item(this.pos.x, this.pos.y, this.invSlot.type);
+            bob.amount = this.invSlot.amt;
+            this.invSlot.amt = 0;
+
+            items.push(bob);
+            this.onEnter(bob);
+        }
+    }
+
+    die() {
+        this.dead = true;
+        //spit out inv slot
+        if(this.invSlot.amt) {
+            //leave it on the floor depressingly
+            let bob = new Item(this.pos.x, this.pos.y, this.invSlot.type);
+            bob.amount = this.invSlot.amt;
+            items.push(bob);
+        }
+    }
+
+    getKeys(sortThing) {
+        let keys = [];
+        for(let i in sortThing) {
+            if(sortThing[i]) {
+                keys.push(i);
+            }
+        }
+        return keys;
+    }
+
+    ui() {
+        console.log(this.sortThings);
+
+        this.uiThing = new Popup(Vect.cMult({x: this.pos.x - 1.75, y: this.pos.y + 1.5}, grid.tileSize), {x: 9*grid.tileSize.x+12, y: 5*grid.tileSize.y+8});
+        
+        let onValueChange = function(old) {
+            if(old) {
+                this.machineThing.sortThings[this.dirId][old] = false;
+            }
+            if(this.itemType) {
+                this.machineThing.sortThings[this.dirId][this.itemType] = true;
+            }
+        };
+
+        let dirNames = "right,bottom,left,top".split(",");
+
+        let offset = {x: 2, y: 2};
+        let spacing = {x: grid.tileSize.x+1, y: grid.tileSize.y+1};
+
+        for(let y = 0; y < 4; y ++) {
+            this.uiStuff[dirNames[y]] = [];
+            let keys = this.getKeys(this.sortThings[y+1]);
+            for(let x = 0; x < 8; x ++) {
+                let bob = new ItemDisplay({x: offset.x+spacing.x*(x+1), y: offset.y+spacing.y*y}, grid.tileSize, x>=keys.length? false: keys[x]);
+                bob.onValueChange = onValueChange;
+                bob.machineThing = this;
+                bob.dirId = y+1;    
+                this.uiThing.addChild(bob);
+                this.uiStuff[dirNames[y]].push(bob);
+            }
+
+            let arrow = new ImagePopup({x: offset.x, y: offset.y+spacing.y*y}, grid.tileSize, assets.arrows, {x:16*(y%2),y:16*Math.floor(y/2)},{x:16,y:16});
+            this.uiThing.addChild(arrow);
+        }
+
+        let itemSlot = new ItemPopup({x: offset.x, y: offset.y + spacing.y*4}, grid.tileSize, this.invSlot);
+        this.uiThing.addChild(itemSlot);
+
+        popups.push(this.uiThing);
+    }
+
+    displayThing(pos, size) {
+        if(!this.hasSortThings() || (this.invSlot.amt && !this.isInSortThings(this.invSlot))) {
+            ctx.drawImage(assets.sadFace, pos.x + size.x, pos.y - size.y, size.x, size.y);
+            this.animState = "sad";
+        }
+
+        ctx.save();
+        goofySquish(pos.x, pos.y, size.x, size.y, this.pos.x*11+this.pos.y*7);
+        let px = Math.floor(Date.now()/250)%4;
+        let py = this.animState==="idle"?0:this.animState === "working"? 128 + 64 * Math.floor(px/2): 64;
+        px = (px % 2) * 64;
+        ctx.drawImage(assets.sorter, px, py, 64, 64, 0, 0, size.x, size.y);
+        //ctx.drawImage(assets.tree, pos.x, pos.y, size.x, size.y);
+        ctx.restore();
+    }
+
+    static displayIcon(pos, size) {
+        ctx.drawImage(assets.sorter, 0, 0, 64, 64, pos.x, pos.y, size.x, size.y);
+    }
+}
+
+class Pump extends Machine {
+    constructor(x, y, id) {
+        super(x, y, id, 2);
+        this.pumpItem = true;
+    }
+    
+    static thingName = "Pump";
+
+    spawn(dirId) {
+        let tileType = tileTypes[grid.getTile(this.pos.x, this.pos.y)];
+        if(!tileType.pumpItem) return;
+        let bob = new Item(this.pos.x, this.pos.y, tileType.pumpItem);
+        bob.lastDir = new Vect(dirs[dirId].x, dirs[dirId].y);
+        items.push(bob);
+    }
+
+    update() {//runs using the item moving timer
+        this.currTime --;
+        if(this.currTime < 0) {
+            this.currTime += this.timer;
+            this.spawn(grid.getConveyorDir(this.pos.x, this.pos.y));
+        }
+        
+        let tileType = tileTypes[grid.getTile(this.pos.x, this.pos.y)];
+        this.pumpItem = tileType.pumpItem? tileType.pumpItem: false;
+    }
+
+    displayThing(pos, size) {
+        ctx.drawImage(assets.pump, pos.x, pos.y, size.x, size.y);
+        if(!this.pumpItem) {
+            ctx.drawImage(assets.sadFace, pos.x + size.x, pos.y - size.y, size.x, size.y);
+        }
+    }
+
+    static displayIcon(pos, size) {
+        ctx.drawImage(assets.pump, pos.x, pos.y, size.x, size.y);
+    }
+}
+
+
+class Exit extends Machine {
+    constructor(x, y, id, path=exitStuff.wood, name="<placeholder bob>") {
+        super(x, y, id, 0);
+        this.name = name;
+        this.pathThing = path;//from exitStuff
+        this.level = 0;
+        this.levelProgress = 0;//order count
+        this.currAmts = [];//history of each second, i guess
+        this.currPackage = [];
+        //currAmt is an array of each type
+        //each thing in currAmt is an array
+
+        this.uiStuff = {
+            things: []
+        };
+
+        //debug
+        //this.level = 1;
+        this.doLevelThing();
+    }
+
+    isSatisfied() {
+        let pathThingItems = this.pathThing[this.level].items;
+        for(let i = 0; i < pathThingItems.length; i ++) {
+            if(pathThingItems[i].rate > this.getCurrAmt(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    canEnter(item) {
+        let pathThingItems = this.pathThing[this.level].items;
+        for(let i = 0; i < pathThingItems.length; i ++) {
+            if(pathThingItems[i].type === item.type) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    onEnter(item) {
+        if(!this.canEnter(item)) return false;
+        let pathThingItems = this.pathThing[this.level].items;
+        for(let i = 0; i < pathThingItems.length; i ++) {
+            if(pathThingItems[i].type === item.type) {
+                this.currAmts[i][this.currAmts[i].length-1] += item.amount;
+
+                if(this.isSatisfied()) {
+                    this.currPackage[i] += item.amount;
+                }
+                break;
+            }
+        }
+    }
+
+    doLevelThing() {
+        this.currPackage = Array(this.pathThing[this.level].items.length).fill(0);
+        this.currAmts = Array(this.pathThing[this.level].items.length)
+            .fill(0)
+            .map(() => {return Array(30).fill(0)});
+    }
+    getCurrAmt(id) {
+        let sum = 0;
+        let currAmt = this.currAmts[id];
+        for(let i = 0; i < currAmt.length; i ++) {
+            sum += currAmt[i];
+        }
+        return sum;
+    }
+    
+    static thingName = "exit???";
+
+    spawn(dirId) {
+        let tileType = tileTypes[grid.getTile(this.pos.x, this.pos.y)];
+        if(!tileType.pumpItem) return;
+        let bob = new Item(this.pos.x, this.pos.y, tileType.pumpItem);
+        bob.lastDir = new Vect(dirs[dirId].x, dirs[dirId].y);
+        items.push(bob);
+    }
+
+    updateUi() {
+        //change the tepoisnxfkl
+        let wantedItems = this.pathThing[this.level].items;
+        for(let i = 0; i < this.uiStuff.things.length; i ++) {
+            //explode.
+            let currAmt = this.getCurrAmt(i);
+            this.uiStuff.things[i].children[1].text = `${currAmt}/${wantedItems[i].rate}`;
+            this.uiStuff.things[i].children[1].col = currAmt >= wantedItems[i].rate? colorPalette.green: false;
+
+            this.uiStuff.things[i].children[0].value = this.currPackage[i] / wantedItems[i].rate;
+        }
+
+        let state = this.isSatisfied()? {txt: "rates met! packaging stuff", col: colorPalette.green}:
+            {txt: "rates not met :(", col: colorPalette.red};
+        this.uiStuff.stateThing.text = state.txt;
+        this.uiStuff.stateThing.col = state.col;
+        this.uiStuff.progressBar.value = this.levelProgress/this.pathThing[this.level].upgradeAmt;
+    }
+
+    update() {//literally nothin
+        //change the nums
+        for(let i = 0; i < this.currAmts.length; i ++) {
+            this.currAmts[i].push(0);
+            this.currAmts[i].splice(0, 1);
+        }
+
+        //update
+        let wantedItems = this.pathThing[this.level].items;
+
+        let satisfied = this.isSatisfied();
+        for(let i = 0; i < this.currPackage.length; i ++) {
+            if(!satisfied) {
+                this.currPackage[i] = 0;
+            }
+            else {
+                this.currPackage[i] = Math.min(this.currPackage[i], wantedItems[i].rate);
+            }
+        }
+
+        //change the text
+        if(this.isUi) {
+            this.updateUi();
+        }
+    }
+
+    ui() {
+        this.uiThing = new Popup(Vect.cMult({x: this.pos.x - 2, y: this.pos.y + 1.5}, grid.tileSize), Vect.cMult({x: 6.4, y: 5}, grid.tileSize));
+        let wantedItems = this.pathThing[this.level].items;
+
+        this.uiStuff = {things: []};
+
+        this.uiStuff.titleTxt = new TextPopup({x: grid.tileSize.x*0.2, y: grid.tileSize.y*0.2}, grid.tileSize, grid.tileSize.y * 0.8, this.name, "left", "top");
+        this.uiThing.addChild(this.uiStuff.titleTxt);
+        var txtPopup = new TextPopup({x: grid.tileSize.x*0.2, y: grid.tileSize.y*0.7}, grid.tileSize, grid.tileSize.y * 0.6, "item things:", "left", "top");
+        this.uiThing.addChild(txtPopup);
+
+
+        this.uiStuff.stateThing = new TextPopup({x: grid.tileSize.x*0.2, y: grid.tileSize.y*2.4}, grid.tileSize, grid.tileSize.y * 0.6, "<err>", "left", "top", colorPalette.red);
+        this.uiThing.addChild(this.uiStuff.stateThing);
+        for(let i = 0; i < wantedItems.length; i ++) {
+            let bob = new ItemDisplay(Vect.cMult({x: 0.28 + 1.28 * i, y: 1.2}, grid.tileSize), grid.tileSize, wantedItems[i].type);
+
+            this.uiStuff.things.push(bob);
+
+            this.uiThing.addChild(bob);
+
+            let bar = new ProgressBar(
+                {x: grid.tileSize.x*-0.08, y: 0},
+                {x: grid.tileSize.x*0.08, y: grid.tileSize.y},
+                true, true, colorPalette.yellow, colorPalette.darkgray,
+                {
+                    outlineSize: 0.5
+                }
+            );
+            bob.addChild(bar);
+            let text = new TextPopup({x: 0, y: 0}, grid.tileSize, grid.tileSize.y*0.4, "hi", "right");
+            bob.addChild(text);
+        }
+        //uiThing
+        //--bob
+        //----text
+        
+        let bar = new ProgressBar({x: grid.tileSize.x/4, y: grid.tileSize.y*4.5}, {x: 5.9*grid.tileSize.x, y: 1}, false, false, colorPalette.green, colorPalette.red);
+        this.uiThing.addChild(bar);
+        this.uiStuff.progressBar = bar;
+
+        popups.push(this.uiThing);
+        
+        this.updateUi();
+    }
+
+    display() {
+    }
+
+    displayThing(pos, size) {
+        ctx.drawImage(assets.bob, pos.x, pos.y, size.x, size.y);
+        if(!this.isSatisfied()) {
+            ctx.drawImage(assets.sadFace, pos.x + size.x, pos.y - size.y, size.x, size.y);
+        }
+    }
+
+    static displayIcon(pos, size) {
+        ctx.drawImage(assets.bob, pos.x, pos.y, size.x, size.y);
+    }
+}
+
+const exitStuff = {
+    wood: [
+        //lv 0
+        {
+            items: [{type: "log", rate: 10}],
+            upgradeAmt: 5,//5 orders (1 order = 10 logs for this)
+        },
+        //lv 1
+        {
+            items: [{type: "log", rate: 15}, {type: "plank", rate: 10}],
+            upgradeAmt: 10
+        },
+        //lv 2
+        {
+            items: [{type: "log", rate: 25}, {type: "plank", rate: 30}],
+            upgradeAmt: 10
+        }
+    ]
+};
